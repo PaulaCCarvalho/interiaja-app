@@ -1,0 +1,357 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id       String   @id @default(uuid())
+  email    String   @unique
+  name     String
+  role     UserRole @default(TEACHER)
+  password String?
+  avatar   String?
+
+  googleId String?      @unique
+  provider AuthProvider @default(LOCAL)
+
+  refreshToken String?
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  lastLoginAt DateTime?
+
+  presentations Presentation[]
+  participants  Participant[]
+  submissions   Submission[]
+
+  @@map("users")
+}
+
+model Presentation {
+  id        String   @id @default(uuid())
+  title     String
+  createdBy String
+  user      User     @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+  isLive    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  settings  Json?
+
+  slides       Slide[]
+  sessions     Session[]
+  participants Participant[]
+
+  @@map("presentations")
+}
+
+model Slide {
+  id                 String       @id @default(uuid())
+  presentationId     String
+  presentation       Presentation @relation(fields: [presentationId], references: [id], onDelete: Cascade)
+  type               SlideType
+  theme              String       @default("default")
+  question           String
+  questionFormatting Json?
+  position           Int
+  settings           Json?
+
+  options     SlideOption[]
+  submissions Submission[]
+  responses   ScaleResponse[]
+  rankings    RankingItem[]
+  flashcards  Flashcard[]
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  votes Vote[]
+
+  isActive          Boolean             @default(true)
+  themeAnalyses     ThemeAnalysis[]
+  openEndedAnalyses OpenEndedAnalysis[]
+
+  @@map("slides")
+}
+
+model SlideOption {
+  id        String   @id @default(uuid())
+  slideId   String
+  slide     Slide    @relation(fields: [slideId], references: [id], onDelete: Cascade)
+  text      String
+  value     Int?
+  color     String?
+  isCorrect Boolean? @default(false)
+  position  Int      @default(0)
+
+  deletedAt DateTime?
+
+  submissions   Submission[]
+  rankings      RankingVote[]
+  ScaleResponse ScaleResponse[]
+
+  @@map("slide_options")
+}
+
+model Session {
+  id             String          @id @default(uuid())
+  presentationId String
+  presentation   Presentation    @relation(fields: [presentationId], references: [id], onDelete: Cascade)
+  code           String          @unique
+  status         SessionStatus   @default(ACTIVE)
+  currentSlideId String?
+  createdAt      DateTime        @default(now())
+  endedAt        DateTime?
+  lastActivityAt DateTime        @default(now())
+  themeAnalyses  ThemeAnalysis[]
+
+  participants Participant[]
+
+  metadata          Json?
+  archivedAt        DateTime?
+  expiresAt         DateTime?
+  openEndedAnalyses OpenEndedAnalysis[]
+
+  @@map("sessions")
+}
+
+model ThemeAnalysis {
+  id        String  @id @default(uuid())
+  sessionId String
+  session   Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  slideId   String
+  slide     Slide   @relation(fields: [slideId], references: [id], onDelete: Cascade)
+
+  // Dados da análise
+  mainThemes      Json // Array de objetos com theme, description, keywords, prevalence
+  insights        Json // Array de strings
+  recommendations Json // Array de strings
+
+  // Metadados
+  wordsAnalyzed Int // Número de palavras analisadas
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Para rastrear versões da análise (caso seja executada múltiplas vezes na mesma sessão)
+  version  Int     @default(1)
+  isLatest Boolean @default(true)
+
+  @@unique([sessionId, slideId, version])
+  @@index([sessionId, slideId])
+  @@index([isLatest])
+  @@map("theme_analyses")
+}
+
+model OpenEndedAnalysis {
+  id        String  @id @default(uuid())
+  sessionId String
+  session   Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  slideId   String
+  slide     Slide   @relation(fields: [slideId], references: [id], onDelete: Cascade)
+
+  // Dados da análise
+  summary        String   // Resumo geral das respostas
+  keyPoints      Json     // Array de strings com pontos-chave
+  commonThemes   Json     // Array de objetos com theme, mentions, examples
+  quotes         Json     // Array de strings com citações relevantes
+  recommendations Json    // Array de strings com recomendações
+
+  // Metadados
+  responsesCount Int      @default(0) // Número de respostas analisadas
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  version  Int     @default(1)
+  isLatest Boolean @default(true)
+
+  @@unique([sessionId, slideId, version])
+  @@index([sessionId, slideId])
+  @@index([isLatest])
+  @@map("open_ended_analyses")
+}
+
+model Participant {
+  id          String   @id @default(uuid())
+  sessionId   String
+  session     Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  isAnonymous Boolean  @default(false)
+  joinedAt    DateTime @default(now())
+  lastActive  DateTime @default(now())
+
+  browserToken String?
+  connectionId String?
+
+  submissions        Submission[]
+  votes              Vote[]
+  presentation       Presentation?       @relation(fields: [presentationId], references: [id])
+  presentationId     String?
+  scaleResponse      ScaleResponse[]
+  rankingVote        RankingVote[]
+  flashcardResponses FlashcardResponse[]
+
+  @@unique([sessionId, userId])
+  @@index([sessionId, browserToken])
+  @@map("participants")
+}
+
+model Submission {
+  id            String       @id @default(uuid())
+  slideId       String
+  slide         Slide        @relation(fields: [slideId], references: [id], onDelete: Cascade)
+  participantId String
+  participant   Participant  @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  optionId      String?
+  option        SlideOption? @relation(fields: [optionId], references: [id])
+  text          String?
+  value         Int?
+  createdAt     DateTime     @default(now())
+  user          User?        @relation(fields: [userId], references: [id])
+  userId        String?
+  isAnswered    Boolean      @default(false)
+  answeredAt    DateTime?
+  position      Int?
+  responseTime  Int?        //tempo de resposta em milisegundos
+
+  @@map("submissions")
+}
+
+model ScaleResponse {
+  id            String      @id @default(uuid())
+  slideId       String
+  slide         Slide       @relation(fields: [slideId], references: [id], onDelete: Cascade)
+  optionId      String
+  option        SlideOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  participantId String
+  participant   Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  value         Int
+  createdAt     DateTime    @default(now())
+  responseTime  Int?        //tempo de resposta em milisegundos
+
+  @@unique([slideId, participantId, optionId])
+  @@map("scale_responses")
+}
+
+model RankingItem {
+  id       String @id @default(uuid())
+  slideId  String
+  slide    Slide  @relation(fields: [slideId], references: [id], onDelete: Cascade)
+  text     String
+  position Int    @default(0)
+
+  deletedAt DateTime?
+
+  votes RankingVote[]
+
+  @@map("ranking_items")
+}
+
+model RankingVote {
+  id            String       @id @default(uuid())
+  itemId        String
+  item          RankingItem  @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  participantId String
+  participant   Participant  @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  position      Int
+  createdAt     DateTime     @default(now())
+  slideOption   SlideOption? @relation(fields: [slideOptionId], references: [id])
+  slideOptionId String?
+  responseTime  Int?         //tempo de resposta em milisegundos
+
+  @@unique([itemId, participantId])
+  @@map("ranking_votes")
+}
+
+model Flashcard {
+  id       String @id @default(uuid())
+  slideId  String
+  slide    Slide  @relation(fields: [slideId], references: [id], onDelete: Cascade)
+  front    String
+  back     String
+  position Int    @default(0)
+
+  deletedAt DateTime?
+
+  stats     FlashcardStats?
+  responses FlashcardResponse[]
+
+  @@map("flashcards")
+}
+
+model FlashcardStats {
+  id                     String    @id @default(uuid())
+  flashcardId            String    @unique
+  flashcard              Flashcard @relation(fields: [flashcardId], references: [id], onDelete: Cascade)
+  totalViews             Int       @default(0)
+  reviewCount            Int       @default(0) // "Não entendi! Preciso revisar"
+  reviewBetterCount      Int       @default(0) // "Entendi, mas preciso revisar melhor"
+  masteredCount          Int       @default(0) // "Já entendi. Tenho bem memorizadas"
+  lastViewed             DateTime?
+  lastComprehensionLevel String? // REVIEW, REVIEW_BETTER, MASTERED
+  averageResponseTime    Int? // Tempo médio de resposta em ms
+
+  @@map("flashcard_stats")
+}
+
+model FlashcardResponse {
+  id                 String      @id @default(uuid())
+  flashcardId        String
+  flashcard          Flashcard   @relation(fields: [flashcardId], references: [id], onDelete: Cascade)
+  participantId      String
+  participant        Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  comprehensionLevel String // REVIEW, REVIEW_BETTER, MASTERED
+  responseTime       Int? // Tempo de resposta em ms
+  createdAt          DateTime    @default(now())
+
+  version            Int     @default(1)
+  previousResponseId String? @unique
+
+  @@unique([flashcardId, participantId, version])
+  @@index([flashcardId, participantId, createdAt])
+  @@map("flashcard_responses")
+}
+
+model Vote {
+  id            String      @id @default(uuid())
+  participantId String
+  participant   Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  slideId       String
+  slide         Slide       @relation(fields: [slideId], references: [id], onDelete: Cascade)
+  optionIds     String[]
+  createdAt     DateTime    @default(now())
+
+  @@unique([participantId, slideId])
+  @@map("votes")
+}
+
+enum UserRole {
+  TEACHER
+  STUDENT
+}
+
+enum AuthProvider {
+  LOCAL
+  GOOGLE
+}
+
+enum SlideType {
+  MULTIPLE_CHOICE
+  WORD_CLOUD
+  SCALE
+  OPEN_ENDED
+  RANKING
+  QUIZ
+  FLASHCARD
+}
+
+enum SessionStatus {
+  ACTIVE // Sessão em andamento
+  ARCHIVED // Arquivada com dados
+  EXPIRED // Expirada sem dados
+  CLOSED // Encerrada pelo professor
+}

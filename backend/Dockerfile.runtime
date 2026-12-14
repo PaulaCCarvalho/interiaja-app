@@ -1,0 +1,22 @@
+FROM node:20-alpine
+
+RUN apk add --no-cache tini
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV NODE_OPTIONS="--max-old-space-size=192"
+
+# Copiar apenas o necessário
+COPY package.json pnpm-lock.yaml ./
+COPY dist ./dist
+COPY prisma ./prisma
+
+# Instalar apenas dependências de produção
+RUN npm install -g pnpm && \
+    pnpm install --prod
+
+EXPOSE 3000
+
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["node", "dist/server.js"]

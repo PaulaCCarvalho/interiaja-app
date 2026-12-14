@@ -1,0 +1,26 @@
+secrets.json
+node_modules/
+.pnpm-store/
+
+# Arquivos de build
+dist/
+build/
+
+# Arquivos de ambiente
+.env
+.env.local
+.env.*
+!.env.example
+!.env.*.example
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Outros
+.DS_Store
+*.swp
+*.swo
+*.bak
+*.backup

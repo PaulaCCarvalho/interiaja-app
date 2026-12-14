@@ -1,0 +1,1 @@
+export { default } from "./src/config/prisma.config.js";
